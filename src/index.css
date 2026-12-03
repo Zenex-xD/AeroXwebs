@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", sans-serif;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #000000;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Custom subtle monochrome scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #292929;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #404040;
+}
+
+@keyframes tg-inner-pop {
+  0% {
+    transform: scale(0);
+  }
+  7% {
+    transform: scale(1.14);
+  }
+  10% {
+    transform: scale(1);
+  }
+  91% {
+    transform: scale(1);
+  }
+  95%,
+  100% {
+    transform: scale(0);
+  }
+}
+
+@keyframes tg-check-draw {
+  0%,
+  10% {
+    stroke-dashoffset: 105;
+  }
+  21% {
+    stroke-dashoffset: 0;
+  }
+  91% {
+    stroke-dashoffset: 0;
+  }
+  94%,
+  100% {
+    stroke-dashoffset: 105;
+  }
+}
+
+@keyframes tg-outer-pop {
+  0%,
+  21% {
+    transform: scale(0);
+  }
+  27% {
+    transform: scale(1.12);
+  }
+  30% {
+    transform: scale(1);
+  }
+  90% {
+    transform: scale(1);
+  }
+  94%,
+  100% {
+    transform: scale(0);
+  }
+}
+
+.tg-badge-inner {
+  transform-origin: 12px 12px;
+  animation: tg-inner-pop 2800ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.tg-badge-check {
+  stroke-dasharray: 100 120;
+  stroke-dashoffset: 105;
+  animation: tg-check-draw 2800ms cubic-bezier(0.25, 0.9, 0.35, 1) infinite;
+}
+
+.tg-badge-outer {
+  transform-origin: 12px 12px;
+  animation: tg-outer-pop 2800ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-badge-inner,
+  .tg-badge-outer {
+    animation: none;
+    transform: scale(1);
+  }
+
+  .tg-badge-check {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

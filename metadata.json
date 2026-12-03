@@ -1,0 +1,6 @@
+{
+  "name": "AeroX Webs",
+  "description": "Telegram Mini App control panel for managing purchased gaming websites, customizing themes, and monitoring traffic analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
