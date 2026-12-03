@@ -28,6 +28,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     { id: 'profile', label: 'Profile' },
   ];
 
+  // If on Home page and not in a subview, render minimal header with AeroX Webs. on top-left and nothing on top-right.
+  if (activeTab === 'home' && !subViewTitle) {
+    return (
+      <header className="sticky top-0 z-30 h-14 bg-[#000000]/95 backdrop-blur-md border-b border-[#292929]">
+        <div className="max-w-6xl mx-auto h-full flex items-center justify-between px-4 sm:px-6">
+          <span className="font-display text-lg font-bold tracking-tight text-[#FFFFFF] whitespace-nowrap">
+            AeroX Webs.
+          </span>
+          <div aria-hidden="true" />
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="sticky top-0 z-30 h-14 bg-[#000000]/95 backdrop-blur-md border-b border-[#292929]">
       <div className="max-w-6xl mx-auto h-full flex items-center justify-between gap-8 px-4 sm:px-6">
@@ -36,7 +50,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-2.5 text-left min-h-[44px] pr-3 text-[#FFFFFF] hover:text-[#A3A3A3] transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 text-left min-h-[44px] pr-3 text-[#FFFFFF] hover:text-[#888888] transition-colors whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
             <span className="font-display text-base font-semibold tracking-tight truncate max-w-[220px] sm:max-w-xs">
@@ -49,7 +63,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             onClick={() => onSelectTab('home')}
             className="font-display text-lg font-bold tracking-tight text-[#FFFFFF] whitespace-nowrap shrink-0 min-h-[44px] flex items-center"
           >
-            AeroX Webs
+            AeroX Webs.
           </button>
         )}
 
@@ -65,7 +79,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 className={`min-h-[44px] flex items-center whitespace-nowrap shrink-0 transition-colors border-b-2 ${
                   isActive
                     ? 'text-[#FFFFFF] border-[#FFFFFF]'
-                    : 'text-[#A3A3A3] border-transparent hover:text-[#FFFFFF]'
+                    : 'text-[#888888] border-transparent hover:text-[#FFFFFF]'
                 }`}
               >
                 {link.label}
@@ -91,3 +105,4 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     </header>
   );
 };
+

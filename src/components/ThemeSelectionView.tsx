@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   CheckCircle2,
-  Eye,
   Check,
   Lock,
   Globe,
@@ -198,52 +197,15 @@ export const ThemeSelectionView: React.FC<ThemeSelectionViewProps> = ({
                       )}
                     </div>
                   </div>
-
-                  {/* Theme Details */}
-                  <div className="p-5 space-y-3">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h2 className="font-display text-lg font-bold text-[#FFFFFF] tracking-tight">
-                        {theme.name}
-                      </h2>
-                      <span className="text-xs font-mono tabular-nums text-[#A3A3A3]">
-                        v{theme.version}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-[#A3A3A3] leading-relaxed">
-                      {theme.tagline}
-                    </p>
-
-                    {/* Unboxed Feature List */}
-                    <div className="pt-2 border-t border-[#292929] flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#A3A3A3]">
-                      {theme.features.map((feat, fIdx) => (
-                        <React.Fragment key={feat}>
-                          <span>{feat}</span>
-                          {fIdx < theme.features.length - 1 && (
-                            <span aria-hidden="true">·</span>
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  </div>
                 </div>
 
-                {/* Action Buttons: Preview & Apply Theme */}
-                <div className="p-5 pt-2 grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onPreviewTheme(theme)}
-                    className="min-h-[44px] py-2.5 px-3 rounded-xl bg-[#000000] border border-[#292929] hover:border-[#FFFFFF] text-[#FFFFFF] font-medium text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-[#A3A3A3]" />
-                    <span>Preview</span>
-                  </button>
-
+                {/* Apply Button */}
+                <div className="p-4">
                   {isApplied ? (
                     <button
                       type="button"
                       disabled
-                      className="min-h-[44px] py-2.5 px-3 rounded-xl bg-[#1A1A1A] border border-[#FFFFFF] text-[#FFFFFF] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-default whitespace-nowrap shrink-0"
+                      className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-[#1A1A1A] border border-[#FFFFFF] text-[#FFFFFF] font-semibold text-xs flex items-center justify-center gap-1.5 cursor-default whitespace-nowrap shrink-0"
                     >
                       <Check className="w-3.5 h-3.5 stroke-[2.5px]" />
                       <span>Applied</span>
@@ -252,7 +214,7 @@ export const ThemeSelectionView: React.FC<ThemeSelectionViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onApplyTheme(activeWebsite?.id || null, theme)}
-                      className="min-h-[44px] py-2.5 px-3 rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E5E5E5] active:scale-[0.98] font-semibold text-xs flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                      className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E5E5E5] active:scale-[0.98] font-semibold text-xs flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shrink-0"
                     >
                       <span>Apply Theme</span>
                     </button>

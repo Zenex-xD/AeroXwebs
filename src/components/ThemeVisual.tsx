@@ -122,7 +122,7 @@ export const ThemeVisual: React.FC<ThemeVisualProps> = ({
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
-        className="w-full h-full object-cover grayscale contrast-125 transition-transform duration-300 group-hover:scale-[1.02]"
+        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent pointer-events-none" />
     </div>

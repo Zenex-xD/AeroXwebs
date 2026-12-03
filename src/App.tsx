@@ -14,7 +14,7 @@ import {
 } from './types';
 import {
   WEB_CATEGORIES,
-  FREE_FIRE_THEMES,
+  ALL_THEMES,
   INITIAL_PURCHASED_WEBSITES,
   USER_WEB_STATS,
   INITIAL_USER_PROFILE,
@@ -58,7 +58,7 @@ export default function App() {
 
   // Active theme selection state
   const [activeThemeId, setActiveThemeId] = useState<string>(
-    FREE_FIRE_THEMES[0]?.id || 'theme-ff-obsidian'
+    ALL_THEMES[0]?.id || 'theme-ff-obsidian'
   );
 
   // Categories user asked to be notified about
@@ -217,7 +217,7 @@ export default function App() {
 
   const getThemeNameById = (themeId: string) => {
     return (
-      FREE_FIRE_THEMES.find((t) => t.id === themeId)?.name || 'Obsidian Phantom'
+      ALL_THEMES.find((t) => t.id === themeId)?.name || 'Obsidian Phantom'
     );
   };
 
@@ -250,7 +250,7 @@ export default function App() {
         {activeCategoryForThemes ? (
           <ThemeSelectionView
             category={activeCategoryForThemes}
-            themes={FREE_FIRE_THEMES}
+            themes={ALL_THEMES}
             userWebsites={websites}
             selectedWebsiteId={selectedWebsiteId}
             activeThemeId={activeThemeId}
@@ -277,7 +277,7 @@ export default function App() {
             {activeTab === 'my-webs' && (
               <MyWebsView
                 websites={websites}
-                themes={FREE_FIRE_THEMES}
+                themes={ALL_THEMES}
                 isAdmin={isAdmin}
                 onExploreWebs={() => handleSelectTab('home')}
                 onOpenNewWebModal={() => setIsNewWebModalOpen(true)}
@@ -415,7 +415,7 @@ export default function App() {
       {/* Admin-Only: Activate New Gaming Website Modal */}
       <ActivateWebsiteModal
         isOpen={isAdmin && isNewWebModalOpen}
-        themes={FREE_FIRE_THEMES}
+        themes={ALL_THEMES}
         onClose={() => setIsNewWebModalOpen(false)}
         onCreateWebsite={handleCreateWebsite}
       />
