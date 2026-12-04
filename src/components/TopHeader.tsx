@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { TabType } from '../types';
+import { AeroXLogo } from './AeroXLogo';
 
 interface TopHeaderProps {
   activeTab: TabType;
@@ -10,6 +11,7 @@ interface TopHeaderProps {
   onPrimaryAction?: () => void;
   primaryActionLabel?: string;
   showPrimaryAction?: boolean;
+  isAdmin?: boolean;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -20,22 +22,34 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onPrimaryAction,
   primaryActionLabel = 'New Web',
   showPrimaryAction = false,
+  isAdmin = false,
 }) => {
-  const navLinks: { id: TabType; label: string }[] = [
-    { id: 'home', label: 'Home' },
-    { id: 'my-webs', label: 'My Webs' },
-    { id: 'stats', label: 'Stats' },
-    { id: 'profile', label: 'Profile' },
-  ];
+  const navLinks: { id: TabType; label: string }[] = isAdmin
+    ? [
+        { id: 'home', label: 'Dashboard' },
+        { id: 'my-webs', label: 'My Webs' },
+        { id: 'stats', label: 'Users' },
+        { id: 'profile', label: 'Profile' },
+      ]
+    : [
+        { id: 'home', label: 'Home' },
+        { id: 'my-webs', label: 'My Webs' },
+        { id: 'stats', label: 'Stats' },
+        { id: 'profile', label: 'Profile' },
+      ];
 
-  // If on Home page and not in a subview, render minimal header with AeroX Webs. on top-left and nothing on top-right.
+  // If on Home page and not in a subview, render minimal header with AEROX logo on top-left and nothing on top-right.
   if (activeTab === 'home' && !subViewTitle) {
     return (
-      <header className="sticky top-0 z-30 h-14 bg-[#000000]/95 backdrop-blur-md border-b border-[#292929]">
-        <div className="max-w-6xl mx-auto h-full flex items-center justify-between px-4 sm:px-6">
-          <span className="font-display text-lg font-bold tracking-tight text-[#FFFFFF] whitespace-nowrap">
-            AeroX Webs.
-          </span>
+      <header className="sticky top-0 z-30 h-16 sm:h-20 bg-[#000000]/95 backdrop-blur-md border-b border-[#292929]">
+        <div className="max-w-6xl mx-auto h-full flex items-center justify-between px-2 sm:px-6">
+          <button
+            type="button"
+            onClick={() => onSelectTab('home')}
+            className="flex items-center shrink-0 min-h-[44px] -ml-1.5"
+          >
+            <AeroXLogo />
+          </button>
           <div aria-hidden="true" />
         </div>
       </header>
@@ -43,9 +57,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   }
 
   return (
-    <header className="sticky top-0 z-30 h-14 bg-[#000000]/95 backdrop-blur-md border-b border-[#292929]">
-      <div className="max-w-6xl mx-auto h-full flex items-center justify-between gap-8 px-4 sm:px-6">
-        {/* Zone 1: Brand Title or Back Button in Sub-View */}
+    <header className="sticky top-0 z-30 h-16 sm:h-20 bg-[#000000]/95 backdrop-blur-md border-b border-[#292929]">
+      <div className="max-w-6xl mx-auto h-full flex items-center justify-between gap-8 px-2 sm:px-6">
+        {/* Zone 1: Brand Logo or Back Button in Sub-View */}
         {onBack && subViewTitle ? (
           <button
             type="button"
@@ -61,9 +75,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            className="font-display text-lg font-bold tracking-tight text-[#FFFFFF] whitespace-nowrap shrink-0 min-h-[44px] flex items-center"
+            className="min-h-[44px] flex items-center shrink-0 -ml-1.5"
           >
-            AeroX Webs.
+            <AeroXLogo />
           </button>
         )}
 

@@ -9,6 +9,7 @@ import {
   Check,
   RefreshCw,
   X,
+  ShieldCheck,
 } from 'lucide-react';
 import { TelegramUserProfile } from '../types';
 
@@ -52,6 +53,7 @@ interface ProfileViewProps {
   onLogout: () => void;
   onReconnect: () => void;
   isLoggedOut: boolean;
+  onReturnToAdmin?: () => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
@@ -60,6 +62,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onLogout,
   onReconnect,
   isLoggedOut,
+  onReturnToAdmin,
 }) => {
   const [copiedId, setCopiedId] = useState(false);
   const [photoError, setPhotoError] = useState(false);
@@ -226,6 +229,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </span>
               </div>
             </div>
+
+            {onReturnToAdmin && (
+              <div className="pt-4 border-t border-[#292929]">
+                <button
+                  type="button"
+                  onClick={onReturnToAdmin}
+                  className="w-full min-h-[42px] py-2.5 px-4 rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E5E5E5] active:scale-[0.99] font-semibold text-xs flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 stroke-[2.25px]" />
+                  <span>Return to Admin Panel</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

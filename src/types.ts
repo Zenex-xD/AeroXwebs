@@ -10,6 +10,7 @@ export interface WebCategory {
   status: 'Available' | 'Coming Soon';
   description: string;
   bannerUrl: string;
+  monthlyPrice: number;
 }
 
 export interface WebTheme {
@@ -31,10 +32,49 @@ export interface PurchasedWebsite {
   categoryId: string;
   categoryName: string;
   domain: string;
-  status: 'Active' | 'Expired';
+  status: 'Active' | 'Suspended' | 'Expired';
   appliedThemeId: string;
   createdAt: string;
   expiresAt: string;
+  ownerId?: string;
+  ownerName?: string;
+  ownerUsername?: string;
+}
+
+export interface ManagedUser {
+  id: string;
+  telegramId: string;
+  displayName: string;
+  username: string;
+  photoUrl?: string;
+  joinedDate: string;
+  activePlan: string;
+  allowedCategoryIds: string[];
+  expiresAt: string;
+  status: 'Active' | 'Blocked';
+}
+
+export interface CategoryPricing {
+  categoryId: string;
+  categoryName: string;
+  monthlyPrice: number;
+}
+
+export interface BroadcastRecord {
+  id: string;
+  message: string;
+  audience: 'all' | 'active';
+  recipientCount: number;
+  sentAt: string;
+  deliveryMode: 'telegram' | 'queued';
+}
+
+export interface SystemStatusInfo {
+  serverOnline: boolean;
+  uptimeSeconds: number;
+  databaseStatus: 'Connected' | 'Error';
+  telegramBotConfigured: boolean;
+  checkedAt: string;
 }
 
 export interface DailyVisitPoint {

@@ -1,24 +1,37 @@
 import React from 'react';
-import { Home, Globe, BarChart3, User } from 'lucide-react';
+import { Home, Globe, BarChart3, User, LayoutDashboard, Users } from 'lucide-react';
 import { TabType } from '../types';
 
 interface BottomNavProps {
   activeTab: TabType;
   onSelectTab: (tab: TabType) => void;
   websiteCount: number;
+  isAdmin?: boolean;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onSelectTab,
   websiteCount,
+  isAdmin = false,
 }) => {
-  const navItems: { id: TabType; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'my-webs', label: 'My Webs', icon: Globe },
-    { id: 'stats', label: 'Stats', icon: BarChart3 },
-    { id: 'profile', label: 'Profile', icon: User },
-  ];
+  const navItems: {
+    id: TabType;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = isAdmin
+    ? [
+        { id: 'home', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'my-webs', label: 'My Webs', icon: Globe },
+        { id: 'stats', label: 'Users', icon: Users },
+        { id: 'profile', label: 'Profile', icon: User },
+      ]
+    : [
+        { id: 'home', label: 'Home', icon: Home },
+        { id: 'my-webs', label: 'My Webs', icon: Globe },
+        { id: 'stats', label: 'Stats', icon: BarChart3 },
+        { id: 'profile', label: 'Profile', icon: User },
+      ];
 
   return (
     <nav
@@ -38,7 +51,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 className={`group relative flex flex-col items-center justify-center min-h-[48px] py-1.5 rounded-xl transition-colors ${
                   isActive
                     ? 'text-[#FFFFFF]'
-                    : 'text-[#A3A3A3] hover:text-[#FFFFFF]'
+                    : 'text-[#888888] hover:text-[#FFFFFF]'
                 }`}
               >
                 {isActive && (
@@ -51,14 +64,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     }`}
                   />
                   {item.id === 'my-webs' && websiteCount > 0 && (
-                    <span className="ml-1 text-[10px] font-mono tabular-nums text-[#A3A3A3]">
+                    <span className="ml-1 text-[10px] font-mono tabular-nums text-[#888888]">
                       {websiteCount}
                     </span>
                   )}
                 </div>
                 <span
                   className={`text-[11px] tracking-tight mt-1 whitespace-nowrap shrink-0 ${
-                    isActive ? 'font-semibold text-[#FFFFFF]' : 'font-normal text-[#A3A3A3]'
+                    isActive ? 'font-semibold text-[#FFFFFF]' : 'font-normal text-[#888888]'
                   }`}
                 >
                   {item.label}

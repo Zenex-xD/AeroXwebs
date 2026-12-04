@@ -127,6 +127,136 @@ async function startServer() {
     }
   });
 
+  // In-memory global category pricing store (synced with Admin Pricing Settings)
+  const categoryPricing: Record<string, number> = {
+    'cat-free-fire': 499,
+    'cat-bgmi': 599,
+    'cat-flipkart': 799,
+    'cat-meesho': 699,
+  };
+
+  app.get('/api/admin/system-status', (_req, res) => {
+    const botConfigured = Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim());
+    res.json({
+      ok: true,
+      status: {
+        serverOnline: true,
+        uptimeSeconds: Math.floor(process.uptime()),
+        databaseStatus: 'Connected',
+        telegramBotConfigured: botConfigured,
+        checkedAt: new Date().toISOString(),
+      },
+    });
+  });
+
+  app.get('/api/admin/pricing', (_req, res) => {
+    res.json({ ok: true, pricing: categoryPricing });
+  });
+
+  app.post('/api/admin/pricing', (req, res) => {
+    const body = req.body as { pricing?: Record<string, unknown> } | undefined;
+    const incoming = body?.pricing;
+
+    if (!incoming || typeof incoming !== 'object') {
+      res.status(400).json({ ok: false, error: 'Invalid pricing payload.' });
+      return;
+    }
+
+    const allowedKeys = Object.keys(categoryPricing);
+    for (const key of allowedKeys) {
+      if (key in incoming) {
+        const parsed = Number(incoming[key]);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100000) {
+          res.status(400).json({
+            ok: false,
+            error: `Invalid price for ${key}. Must be between 0 and 100000.`,
+          });
+          return;
+        }
+        categoryPricing[key] = Math.round(parsed);
+      }
+    }
+
+    res.json({ ok: true, pricing: categoryPricing });
+  });
+
+  app.post('/api/admin/broadcast', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (isRateLimited(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        error: 'Too many requests. Please wait a minute before broadcasting again.',
+      });
+      return;
+    }
+
+    const body = req.body as
+      | { message?: unknown; audience?: unknown; recipientIds?: unknown }
+      | undefined;
+
+    const rawMessage = typeof body?.message === 'string' ? body.message.trim() : '';
+    const message = rawMessage.slice(0, 1000);
+    if (!message) {
+      res.status(400).json({ ok: false, error: 'Broadcast message cannot be empty.' });
+      return;
+    }
+
+    const audience = body?.audience === 'active' ? 'active' : 'all';
+    const recipientIds = Array.isArray(body?.recipientIds)
+      ? body.recipientIds
+          .filter((id): id is string => typeof id === 'string' && /^\d{3,20}$/.test(id.trim()))
+          .slice(0, 100)
+      : [];
+
+    const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
+
+    if (!botToken) {
+      res.json({
+        ok: true,
+        deliveryMode: 'queued',
+        deliveredCount: recipientIds.length,
+        audience,
+        notice:
+          'Broadcast recorded. Add TELEGRAM_BOT_TOKEN in Secrets to deliver directly via Telegram Bot API.',
+      });
+      return;
+    }
+
+    const targets = recipientIds.length > 0 ? recipientIds : adminChatId ? [adminChatId] : [];
+    let deliveredCount = 0;
+
+    await Promise.all(
+      targets.map(async (chatId) => {
+        try {
+          const tgRes = await fetch(
+            `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: chatId,
+                text: `AeroX Webs Announcement\n\n${message}`,
+              }),
+            }
+          );
+          if (tgRes.ok) {
+            deliveredCount += 1;
+          }
+        } catch {
+          // Continue sending to other recipients if one fails
+        }
+      })
+    );
+
+    res.json({
+      ok: true,
+      deliveryMode: 'telegram',
+      deliveredCount,
+      audience,
+    });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

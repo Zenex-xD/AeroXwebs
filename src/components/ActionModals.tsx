@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Check, Globe, Eye, Layers } from 'lucide-react';
-import { WebTheme, PurchasedWebsite } from '../types';
+import { WebTheme, PurchasedWebsite, WebCategory, ManagedUser } from '../types';
 import { ThemeVisual } from './ThemeVisual';
 
 interface ThemePreviewModalProps {
@@ -237,34 +237,59 @@ export const WebsiteLinkDrawer: React.FC<WebsiteLinkDrawerProps> = ({
 
 interface ActivateWebsiteModalProps {
   isOpen: boolean;
+  categories: WebCategory[];
   themes: WebTheme[];
+  users?: ManagedUser[];
   onClose: () => void;
-  onCreateWebsite: (name: string, domainPrefix: string, themeId: string) => void;
+  onCreateWebsite: (
+    name: string,
+    domainPrefix: string,
+    themeId: string,
+    categoryId: string,
+    ownerId?: string
+  ) => void;
 }
 
 export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
   isOpen,
+  categories,
   themes,
+  users = [],
   onClose,
   onCreateWebsite,
 }) => {
   const [name, setName] = useState('');
   const [domainPrefix, setDomainPrefix] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    categories[0]?.id || 'cat-free-fire'
+  );
+  const categoryThemes = themes.filter((t) => t.categoryId === selectedCategoryId);
   const [selectedThemeId, setSelectedThemeId] = useState(
     themes[0]?.id || 'theme-ff-obsidian'
   );
+  const [selectedOwnerId, setSelectedOwnerId] = useState(users[0]?.id || '');
 
   if (!isOpen) return null;
 
+  const effectiveThemeId = categoryThemes.some((t) => t.id === selectedThemeId)
+    ? selectedThemeId
+    : categoryThemes[0]?.id || themes[0]?.id || 'theme-ff-obsidian';
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = name.trim() || 'Nova Free Fire Roster';
+    const cleanName = name.trim() || 'AeroX New Web';
     const cleanPrefix =
       domainPrefix
         .trim()
         .toLowerCase()
-        .replace(/[^a-z0-9-]/g, '') || 'nova-roster';
-    onCreateWebsite(cleanName, cleanPrefix, selectedThemeId);
+        .replace(/[^a-z0-9_-]/g, '') || 'aerox-web';
+    onCreateWebsite(
+      cleanName,
+      cleanPrefix,
+      effectiveThemeId,
+      selectedCategoryId,
+      selectedOwnerId || undefined
+    );
     setName('');
     setDomainPrefix('');
     onClose();
@@ -282,7 +307,7 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
       >
         <div className="flex items-center justify-between pb-3 border-b border-[#292929]">
           <h3 className="font-display text-lg font-bold text-[#FFFFFF]">
-            Activate New Free Fire Web
+            Deploy New Website
           </h3>
           <button
             type="button"
@@ -295,13 +320,48 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
 
         <div className="space-y-3 text-xs">
           <div>
-            <label className="block text-[#A3A3A3] mb-1.5">
-              Website or Guild Name
-            </label>
+            <label className="block text-[#888888] mb-1.5">Collection Category</label>
+            <select
+              value={selectedCategoryId}
+              onChange={(e) => {
+                const nextCat = e.target.value;
+                setSelectedCategoryId(nextCat);
+                const firstTheme = themes.find((t) => t.categoryId === nextCat);
+                if (firstTheme) setSelectedThemeId(firstTheme.id);
+              }}
+              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#000000] border border-[#292929] focus:border-[#FFFFFF] focus:outline-none text-[#FFFFFF]"
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id} className="bg-[#111111]">
+                  {cat.name} (₹{cat.monthlyPrice}/mo)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {users.length > 0 && (
+            <div>
+              <label className="block text-[#888888] mb-1.5">Assign to User</label>
+              <select
+                value={selectedOwnerId}
+                onChange={(e) => setSelectedOwnerId(e.target.value)}
+                className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#000000] border border-[#292929] focus:border-[#FFFFFF] focus:outline-none text-[#FFFFFF]"
+              >
+                {users.map((u) => (
+                  <option key={u.id} value={u.id} className="bg-[#111111]">
+                    {u.displayName} ({u.username})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[#888888] mb-1.5">Website Name</label>
             <input
               type="text"
               required
-              placeholder="e.g. Zenith Esports FF"
+              placeholder="e.g. Zenith Store / Arena"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#000000] border border-[#292929] focus:border-[#FFFFFF] focus:outline-none text-[#FFFFFF] placeholder:text-[#525252]"
@@ -309,13 +369,13 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[#A3A3A3] mb-1.5">
-              Subdomain Prefix (.aerox.gg)
+            <label className="block text-[#888888] mb-1.5">
+              Unique URL Path (aerox.gg/u/...)
             </label>
             <input
               type="text"
               required
-              placeholder="e.g. zenith-ff"
+              placeholder="e.g. zenith_store"
               value={domainPrefix}
               onChange={(e) => setDomainPrefix(e.target.value)}
               className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#000000] border border-[#292929] focus:border-[#FFFFFF] focus:outline-none font-mono text-[#FFFFFF] placeholder:text-[#525252]"
@@ -323,17 +383,15 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[#A3A3A3] mb-1.5">
-              Initial Free Fire Theme
-            </label>
+            <label className="block text-[#888888] mb-1.5">Initial Theme</label>
             <select
-              value={selectedThemeId}
+              value={effectiveThemeId}
               onChange={(e) => setSelectedThemeId(e.target.value)}
               className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#000000] border border-[#292929] focus:border-[#FFFFFF] focus:outline-none text-[#FFFFFF]"
             >
-              {themes.map((t) => (
+              {categoryThemes.map((t) => (
                 <option key={t.id} value={t.id} className="bg-[#111111]">
-                  {t.name} ({t.layoutStyle})
+                  {t.name}
                 </option>
               ))}
             </select>

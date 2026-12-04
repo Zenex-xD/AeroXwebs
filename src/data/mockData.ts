@@ -2,6 +2,7 @@ import {
   WebCategory,
   WebTheme,
   PurchasedWebsite,
+  ManagedUser,
   UserWebStats,
   TelegramUserProfile,
 } from '../types';
@@ -16,6 +17,7 @@ export const WEB_CATEGORIES: WebCategory[] = [
     description:
       'High-conversion tactical tournament, guild roster, and diamond pass showcase templates engineered for Free Fire communities.',
     bannerUrl: '/assets/aistudio/IMG_7231_86b49d7b.jpeg',
+    monthlyPrice: 499,
   },
   {
     id: 'cat-bgmi',
@@ -26,6 +28,7 @@ export const WEB_CATEGORIES: WebCategory[] = [
     description:
       'Esports scrimmage portals, clan recruitment hubs, and live leaderboard engines tailored for BGMI competitive squads.',
     bannerUrl: '/assets/aistudio/IMG_7233_f839fb9c.png',
+    monthlyPrice: 599,
   },
   {
     id: 'cat-flipkart',
@@ -36,6 +39,7 @@ export const WEB_CATEGORIES: WebCategory[] = [
     description:
       'High-conversion e-commerce storefronts, flash sale hubs, and digital product catalogs engineered for modern retail.',
     bannerUrl: '/assets/aistudio/IMG_7229_15362188.jpeg',
+    monthlyPrice: 799,
   },
   {
     id: 'cat-meesho',
@@ -46,6 +50,7 @@ export const WEB_CATEGORIES: WebCategory[] = [
     description:
       'Social commerce storefronts and reseller catalog portals engineered for digital entrepreneurs and social sellers.',
     bannerUrl: '/assets/aistudio/IMG_7230_434f9b63.jpeg',
+    monthlyPrice: 699,
   },
 ];
 
@@ -180,6 +185,142 @@ export const ALL_THEMES: WebTheme[] = [
 
 export const INITIAL_PURCHASED_WEBSITES: PurchasedWebsite[] = [];
 
+export const INITIAL_MANAGED_USERS: ManagedUser[] = [
+  {
+    id: 'usr-101',
+    telegramId: '7184920314',
+    displayName: 'Aman Verma',
+    username: '@aman_ff_pro',
+    joinedDate: '12 Oct 2026',
+    activePlan: 'Free Fire Webs · 30 Days',
+    allowedCategoryIds: ['cat-free-fire'],
+    expiresAt: '2027-01-02',
+    status: 'Active',
+  },
+  {
+    id: 'usr-102',
+    telegramId: '6891042817',
+    displayName: 'Rahul Sharma',
+    username: '@rahul_store_in',
+    joinedDate: '18 Oct 2026',
+    activePlan: 'Flipkart Webs · 30 Days',
+    allowedCategoryIds: ['cat-flipkart'],
+    expiresAt: '2026-12-28',
+    status: 'Active',
+  },
+  {
+    id: 'usr-103',
+    telegramId: '5920384712',
+    displayName: 'Priya Singh',
+    username: '@priya_boutique',
+    joinedDate: '04 Nov 2026',
+    activePlan: 'Meesho Webs · 30 Days',
+    allowedCategoryIds: ['cat-meesho'],
+    expiresAt: '2027-01-10',
+    status: 'Active',
+  },
+  {
+    id: 'usr-104',
+    telegramId: '8123940581',
+    displayName: 'Rohan Chauhan',
+    username: '@rohan_bgmi_ig',
+    joinedDate: '15 Nov 2026',
+    activePlan: 'BGMI Webs · 15 Days',
+    allowedCategoryIds: ['cat-bgmi'],
+    expiresAt: '2026-12-18',
+    status: 'Active',
+  },
+  {
+    id: 'usr-105',
+    telegramId: '4981726350',
+    displayName: 'Dev Patel',
+    username: '@dev_deals99',
+    joinedDate: '22 Nov 2026',
+    activePlan: 'Flipkart Webs · 7 Days',
+    allowedCategoryIds: ['cat-flipkart'],
+    expiresAt: '2026-12-01',
+    status: 'Blocked',
+  },
+];
+
+export const INITIAL_ADMIN_WEBSITES: PurchasedWebsite[] = [
+  {
+    id: 'adm-web-01',
+    uniqueCode: 'AX-FF-4821',
+    name: 'Aman Esports Arena',
+    categoryId: 'cat-free-fire',
+    categoryName: 'Free Fire Webs',
+    domain: 'aerox.gg/u/aman_ff',
+    status: 'Active',
+    appliedThemeId: 'theme-ff-obsidian',
+    createdAt: '12 Oct 2026',
+    expiresAt: '2027-01-02',
+    ownerId: 'usr-101',
+    ownerName: 'Aman Verma',
+    ownerUsername: '@aman_ff_pro',
+  },
+  {
+    id: 'adm-web-02',
+    uniqueCode: 'AX-FK-3910',
+    name: 'Rahul Mega Deals',
+    categoryId: 'cat-flipkart',
+    categoryName: 'Flipkart Webs',
+    domain: 'aerox.gg/u/rahul_store',
+    status: 'Active',
+    appliedThemeId: 'theme-fk-prime',
+    createdAt: '18 Oct 2026',
+    expiresAt: '2026-12-28',
+    ownerId: 'usr-102',
+    ownerName: 'Rahul Sharma',
+    ownerUsername: '@rahul_store_in',
+  },
+  {
+    id: 'adm-web-03',
+    uniqueCode: 'AX-MS-7264',
+    name: 'Priya Fashion Catalog',
+    categoryId: 'cat-meesho',
+    categoryName: 'Meesho Webs',
+    domain: 'aerox.gg/u/priya_shop',
+    status: 'Active',
+    appliedThemeId: 'theme-ms-pro',
+    createdAt: '04 Nov 2026',
+    expiresAt: '2027-01-10',
+    ownerId: 'usr-103',
+    ownerName: 'Priya Singh',
+    ownerUsername: '@priya_boutique',
+  },
+  {
+    id: 'adm-web-04',
+    uniqueCode: 'AX-BG-6109',
+    name: 'Rohan Scrims Hub',
+    categoryId: 'cat-bgmi',
+    categoryName: 'BGMI Webs',
+    domain: 'aerox.gg/u/rohan_bgmi',
+    status: 'Active',
+    appliedThemeId: 'theme-bgmi-vanguard',
+    createdAt: '15 Nov 2026',
+    expiresAt: '2026-12-18',
+    ownerId: 'usr-104',
+    ownerName: 'Rohan Chauhan',
+    ownerUsername: '@rohan_bgmi_ig',
+  },
+  {
+    id: 'adm-web-05',
+    uniqueCode: 'AX-FK-2048',
+    name: 'Dev Flash Mart',
+    categoryId: 'cat-flipkart',
+    categoryName: 'Flipkart Webs',
+    domain: 'aerox.gg/u/dev_mart',
+    status: 'Suspended',
+    appliedThemeId: 'theme-fk-deal',
+    createdAt: '22 Nov 2026',
+    expiresAt: '2026-12-01',
+    ownerId: 'usr-105',
+    ownerName: 'Dev Patel',
+    ownerUsername: '@dev_deals99',
+  },
+];
+
 export const USER_WEB_STATS: UserWebStats = {
   webLink: 'https://aerox.gg/u/kaizen',
   uniqueCode: 'AX-FF-9042',
@@ -210,5 +351,5 @@ export const INITIAL_USER_PROFILE: TelegramUserProfile = {
   region: 'Asia-East (Singapore Node)',
   twoFactorEnabled: true,
   activeSessions: 2,
-  role: 'user',
+  role: 'admin',
 };
