@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import express from 'express';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   getAdminIds,
   getBotToken,
@@ -50,9 +50,6 @@ import {
   sendTelegramMessage,
   type TelegramUpdate,
 } from './server/telegramBot.ts';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const PLAN_CATALOG: Record<string, { duration: string; price: string }> = {
   '7d': { duration: '7 Days', price: '₹149' },
@@ -741,25 +738,48 @@ async function startServer() {
   });
 
   // ================= FRONTEND SERVING (DEV VITE / PROD DIST) =================
-  if (process.env.NODE_ENV !== 'production') {
+  const distPath = path.resolve(process.cwd(), 'dist');
+  const hasBuiltDist = fs.existsSync(path.join(distPath, 'index.html'));
+  const isProdMode =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT) ||
+    Boolean(process.env.RAILWAY_PUBLIC_DOMAIN);
+
+  if (!isProdMode) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, 'dist');
+  } else if (hasBuiltDist) {
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
+  } else {
+    app.get('*', (_req, res) => {
+      res
+        .status(503)
+        .send('Frontend build missing. Run npm run build before starting.');
+    });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`AeroX Webs server running on http://0.0.0.0:${PORT}`);
-    void initTelegramBotIntegration();
+    console.log(
+      `AeroX Webs server listening on http://0.0.0.0:${PORT} (mode=${isProdMode ? 'production' : 'dev'}, bot=${Boolean(getBotToken())}, admins=${getAdminIds().length})`
+    );
+    void initTelegramBotIntegration().catch((err) => {
+      console.error('Telegram bot init warning:', err);
+    });
   });
 }
 
-startServer();
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason);
+});
+
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});
