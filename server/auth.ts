@@ -77,15 +77,27 @@ export function verifyTelegramInitData(
 ): VerifiedTelegramUser | null {
   if (!initData || !botToken) return null;
 
-  const params = new URLSearchParams(initData);
+  let normalized = initData.trim();
+  // If extracted directly from URL hash/query, decode once if needed
+  if (!normalized.includes('=') && normalized.includes('%3D')) {
+    try {
+      normalized = decodeURIComponent(normalized);
+    } catch {
+      return null;
+    }
+  }
+
+  const params = new URLSearchParams(normalized);
   const receivedHash = params.get('hash');
   if (!receivedHash || !/^[0-9a-f]{64}$/i.test(receivedHash)) {
+    console.warn('[auth] Telegram initData missing valid hash parameter');
     return null;
   }
 
   const authDate = Number(params.get('auth_date') || 0);
   const nowSec = Math.floor(Date.now() / 1000);
   if (!Number.isFinite(authDate) || authDate <= 0 || nowSec - authDate > maxAgeSeconds) {
+    console.warn('[auth] Telegram initData auth_date expired or invalid');
     return null;
   }
 
@@ -113,11 +125,15 @@ export function verifyTelegramInitData(
     receivedBuf.length !== computedBuf.length ||
     !crypto.timingSafeEqual(receivedBuf, computedBuf)
   ) {
+    console.warn('[auth] Telegram initData HMAC signature mismatch (verify BOT_TOKEN matches the bot opening this Mini App)');
     return null;
   }
 
   const userRaw = params.get('user');
-  if (!userRaw) return null;
+  if (!userRaw) {
+    console.warn('[auth] Telegram initData verified but missing user object');
+    return null;
+  }
 
   try {
     const parsed = JSON.parse(userRaw) as {

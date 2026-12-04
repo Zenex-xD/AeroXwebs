@@ -44,9 +44,13 @@ interface ToastNotification {
 }
 
 interface TelegramWebAppWindow extends Window {
+  __AEROX_INITIAL_HASH__?: string;
+  __AEROX_INITIAL_SEARCH__?: string;
   Telegram?: {
     WebApp?: {
       initData?: string;
+      platform?: string;
+      version?: string;
       ready?: () => void;
       expand?: () => void;
       initDataUnsafe?: {
@@ -60,6 +64,57 @@ interface TelegramWebAppWindow extends Window {
       };
     };
   };
+}
+
+function readTelegramInitData(): {
+  initData: string;
+  inTelegramWebView: boolean;
+} {
+  const win = window as TelegramWebAppWindow;
+  const tgWebApp = win.Telegram?.WebApp;
+
+  const hashCandidates = [
+    window.location.hash || '',
+    win.__AEROX_INITIAL_HASH__ || '',
+  ];
+  const searchCandidates = [
+    window.location.search || '',
+    win.__AEROX_INITIAL_SEARCH__ || '',
+  ];
+
+  let hashData = '';
+  for (const h of hashCandidates) {
+    if (!h) continue;
+    const params = new URLSearchParams(h.replace(/^#/, ''));
+    const val = params.get('tgWebAppData');
+    if (val) {
+      hashData = val;
+      break;
+    }
+  }
+
+  let searchData = '';
+  for (const s of searchCandidates) {
+    if (!s) continue;
+    const params = new URLSearchParams(s.replace(/^\?/, ''));
+    const val = params.get('tgWebAppData');
+    if (val) {
+      searchData = val;
+      break;
+    }
+  }
+
+  const initData = (tgWebApp?.initData || hashData || searchData || '').trim();
+  const inTelegramWebView = Boolean(
+    initData ||
+      (tgWebApp &&
+        ((tgWebApp.platform && tgWebApp.platform !== 'unknown') ||
+          Boolean(tgWebApp.initDataUnsafe?.user))) ||
+      hashCandidates.some((h) => h.includes('tgWebApp')) ||
+      /Telegram/i.test(navigator.userAgent || '')
+  );
+
+  return { initData, inTelegramWebView };
 }
 
 export default function App() {
@@ -211,6 +266,16 @@ export default function App() {
     setAuthState('loading');
     setAuthMessage('');
 
+    let { initData, inTelegramWebView } = readTelegramInitData();
+
+    // Give Telegram iOS WebView script a brief window to finish initializing
+    for (let attempt = 0; attempt < 8 && !initData; attempt += 1) {
+      await new Promise((r) => setTimeout(r, 150));
+      const next = readTelegramInitData();
+      initData = next.initData;
+      inTelegramWebView = inTelegramWebView || next.inTelegramWebView;
+    }
+
     const tgWebApp = (window as TelegramWebAppWindow).Telegram?.WebApp;
     try {
       tgWebApp?.ready?.();
@@ -218,8 +283,6 @@ export default function App() {
     } catch {
       // Ignore outside Telegram
     }
-
-    const initData = tgWebApp?.initData || '';
 
     try {
       const res = await fetch('/api/auth/telegram', {
@@ -251,9 +314,15 @@ export default function App() {
 
       if (!res.ok || !data.ok || !data.token || !data.profile) {
         setAuthState(data.requiresTelegram ? 'requires-telegram' : 'error');
-        setAuthMessage(
-          data.error || 'Open this Mini App inside Telegram to continue.'
-        );
+        if (data.requiresTelegram && inTelegramWebView && !initData) {
+          setAuthMessage(
+            'Telegram opened this link without signed user data. Send /start in your bot and tap the inline "Open AeroX Webs" button or the bottom-left Menu button (do not use a plain URL or reply-keyboard button).'
+          );
+        } else {
+          setAuthMessage(
+            data.error || 'Open this Mini App inside Telegram to continue.'
+          );
+        }
         return;
       }
 
