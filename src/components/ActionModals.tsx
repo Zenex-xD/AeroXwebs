@@ -144,7 +144,9 @@ export const WebsiteLinkDrawer: React.FC<WebsiteLinkDrawerProps> = ({
 
   if (!website) return null;
 
-  const fullUrl = `https://${website.domain}`;
+  const fullUrl = /^https?:\/\//i.test(website.domain)
+    ? website.domain
+    : `${window.location.protocol}//${website.domain}`;
 
   const handleCopyUrl = () => {
     if (navigator.clipboard) {
@@ -188,9 +190,16 @@ export const WebsiteLinkDrawer: React.FC<WebsiteLinkDrawerProps> = ({
         </div>
 
         <div className="p-3.5 rounded-xl bg-[#000000] border border-[#292929] space-y-2 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[#A3A3A3]">Live URL</span>
-            <span className="font-mono text-[#FFFFFF]">{fullUrl}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#A3A3A3] shrink-0">Live URL</span>
+            <a
+              href={fullUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-[#FFFFFF] underline decoration-[#525252] hover:decoration-[#FFFFFF] truncate"
+            >
+              {fullUrl}
+            </a>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-[#A3A3A3]">Active Theme</span>
@@ -274,6 +283,10 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
   const effectiveThemeId = categoryThemes.some((t) => t.id === selectedThemeId)
     ? selectedThemeId
     : categoryThemes[0]?.id || themes[0]?.id || 'theme-ff-obsidian';
+  const effectiveOwnerId =
+    users.some((u) => u.id === selectedOwnerId)
+      ? selectedOwnerId
+      : users[0]?.id || '';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,7 +301,7 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
       cleanPrefix,
       effectiveThemeId,
       selectedCategoryId,
-      selectedOwnerId || undefined
+      effectiveOwnerId || undefined
     );
     setName('');
     setDomainPrefix('');
@@ -343,7 +356,7 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
             <div>
               <label className="block text-[#888888] mb-1.5">Assign to User</label>
               <select
-                value={selectedOwnerId}
+                value={effectiveOwnerId}
                 onChange={(e) => setSelectedOwnerId(e.target.value)}
                 className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#000000] border border-[#292929] focus:border-[#FFFFFF] focus:outline-none text-[#FFFFFF]"
               >
@@ -370,7 +383,7 @@ export const ActivateWebsiteModal: React.FC<ActivateWebsiteModalProps> = ({
 
           <div>
             <label className="block text-[#888888] mb-1.5">
-              Unique URL Path (aerox.gg/u/...)
+              Unique URL Path ({window.location.host}/u/...)
             </label>
             <input
               type="text"

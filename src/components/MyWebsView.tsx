@@ -54,14 +54,25 @@ export const MyWebsView: React.FC<MyWebsViewProps> = ({
               Explore available webs to get started
             </p>
           </div>
-          <div className="pt-1 flex items-center justify-center">
-            <button
-              type="button"
-              onClick={onExploreWebs}
-              className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E5E5E5] font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
-            >
-              <span>Explore Webs</span>
-            </button>
+          <div className="pt-1 flex items-center justify-center gap-2.5">
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={onOpenNewWebModal}
+                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E5E5E5] font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Deploy First Website</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onExploreWebs}
+                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E5E5E5] font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Explore Webs</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -70,6 +81,9 @@ export const MyWebsView: React.FC<MyWebsViewProps> = ({
           {websites.map((site) => {
             const isActive = site.status === 'Active';
             const appliedThemeName = getThemeName(site.appliedThemeId);
+            const liveHref = /^https?:\/\//i.test(site.domain)
+              ? site.domain
+              : `${window.location.protocol}//${site.domain}`;
 
             return (
               <article
@@ -117,9 +131,14 @@ export const MyWebsView: React.FC<MyWebsViewProps> = ({
                     <h2 className="font-display text-xl font-bold text-[#FFFFFF] tracking-tight">
                       {site.name}
                     </h2>
-                    <p className="text-xs font-mono text-[#A3A3A3] mt-0.5 truncate">
-                      https://{site.domain}
-                    </p>
+                    <a
+                      href={liveHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-mono text-[#A3A3A3] hover:text-[#FFFFFF] underline decoration-[#292929] hover:decoration-[#FFFFFF] mt-0.5 block truncate transition-colors"
+                    >
+                      {liveHref}
+                    </a>
                   </div>
 
                   {/* Applied Theme & Validity Hairline Row */}

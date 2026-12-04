@@ -23,6 +23,7 @@ import {
 
 interface AdminProfileViewProps {
   profile: TelegramUserProfile;
+  authToken: string;
   categories: WebCategory[];
   users: ManagedUser[];
   broadcastHistory: BroadcastRecord[];
@@ -44,6 +45,7 @@ function formatUptime(seconds: number): string {
 
 export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
   profile,
+  authToken,
   categories,
   users,
   broadcastHistory,
@@ -85,9 +87,12 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
   }, [categories]);
 
   const fetchSystemStatus = useCallback(async () => {
+    if (!authToken) return;
     setIsCheckingStatus(true);
     try {
-      const res = await fetch('/api/admin/system-status');
+      const res = await fetch('/api/admin/system-status', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
       const data = (await res.json()) as { ok?: boolean; status?: SystemStatusInfo };
       if (res.ok && data.ok && data.status) {
         setSystemStatus(data.status);
@@ -111,7 +116,7 @@ export const AdminProfileView: React.FC<AdminProfileViewProps> = ({
     } finally {
       setIsCheckingStatus(false);
     }
-  }, []);
+  }, [authToken]);
 
   useEffect(() => {
     fetchSystemStatus();

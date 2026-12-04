@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, X, ShieldAlert, Send, RefreshCw } from 'lucide-react';
 import {
   TabType,
   WebCategory,
@@ -13,15 +13,13 @@ import {
   TelegramUserProfile,
   ManagedUser,
   BroadcastRecord,
+  UserWebStats,
 } from './types';
 import {
   WEB_CATEGORIES,
   ALL_THEMES,
-  INITIAL_PURCHASED_WEBSITES,
-  USER_WEB_STATS,
+  EMPTY_USER_STATS,
   INITIAL_USER_PROFILE,
-  INITIAL_MANAGED_USERS,
-  INITIAL_ADMIN_WEBSITES,
 } from './data/mockData';
 import { TopHeader } from './components/TopHeader';
 import { BottomNav } from './components/BottomNav';
@@ -45,62 +43,59 @@ interface ToastNotification {
   subtitle?: string;
 }
 
-const CATEGORY_CODE_PREFIX: Record<string, string> = {
-  'cat-free-fire': 'FF',
-  'cat-bgmi': 'BG',
-  'cat-flipkart': 'FK',
-  'cat-meesho': 'MS',
-};
-
-function computeExtendedExpiry(currentExpiry: string, daysToAdd: number): string {
-  const now = new Date();
-  const parsed = Date.parse(currentExpiry);
-  const baseDate =
-    !Number.isNaN(parsed) && parsed > now.getTime() ? new Date(parsed) : now;
-  const nextDate = new Date(baseDate.getTime() + daysToAdd * 24 * 60 * 60 * 1000);
-  return nextDate.toISOString().slice(0, 10);
-}
-
-function formatTodayDate(): string {
-  return new Date().toISOString().slice(0, 10);
+interface TelegramWebAppWindow extends Window {
+  Telegram?: {
+    WebApp?: {
+      initData?: string;
+      ready?: () => void;
+      expand?: () => void;
+      initDataUnsafe?: {
+        user?: {
+          id?: number;
+          first_name?: string;
+          last_name?: string;
+          username?: string;
+          photo_url?: string;
+        };
+      };
+    };
+  };
 }
 
 export default function App() {
+  // Authentication & session state (token kept strictly in React memory)
+  const [authToken, setAuthToken] = useState<string>('');
+  const [authState, setAuthState] = useState<
+    'loading' | 'ready' | 'requires-telegram' | 'blocked' | 'error'
+  >('loading');
+  const [authMessage, setAuthMessage] = useState<string>('');
+
   // Primary bottom navigation tab
   const [activeTab, setActiveTab] = useState<TabType>('home');
 
-  // Sub-view for Theme Selection page (when opening a category or managing a website)
+  // Sub-view for Theme Selection page
   const [activeCategoryForThemes, setActiveCategoryForThemes] =
     useState<WebCategory | null>(null);
 
-  // Category catalog with live-editable monthly pricing
+  // Category catalog with live database pricing
   const [categories, setCategories] = useState<WebCategory[]>(WEB_CATEGORIES);
 
-  // Regular user's websites state
-  const [websites, setWebsites] = useState<PurchasedWebsite[]>(
-    INITIAL_PURCHASED_WEBSITES
-  );
+  // Authenticated user's own websites & real stats
+  const [websites, setWebsites] = useState<PurchasedWebsite[]>([]);
+  const [userStats, setUserStats] = useState<UserWebStats>(EMPTY_USER_STATS);
 
-  // Admin: All deployed websites across users
-  const [adminWebsites, setAdminWebsites] = useState<PurchasedWebsite[]>(
-    INITIAL_ADMIN_WEBSITES
-  );
-
-  // Admin: All registered Telegram users
-  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>(
-    INITIAL_MANAGED_USERS
-  );
-
-  // Admin: Telegram broadcast history log
+  // Admin: All deployed websites, registered Telegram users & broadcast log
+  const [adminWebsites, setAdminWebsites] = useState<PurchasedWebsite[]>([]);
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
   const [broadcastHistory, setBroadcastHistory] = useState<BroadcastRecord[]>([]);
+  const [isAdminDataLoading, setIsAdminDataLoading] = useState<boolean>(false);
+  const [adminDataError, setAdminDataError] = useState<string | null>(null);
 
   // Admin preview toggle so owner can inspect normal User View anytime
   const [previewAsUser, setPreviewAsUser] = useState<boolean>(false);
 
   // Currently targeted website for Theme Selection
-  const [selectedWebsiteId, setSelectedWebsiteId] = useState<string>(
-    INITIAL_ADMIN_WEBSITES[0]?.id || INITIAL_PURCHASED_WEBSITES[0]?.id || ''
-  );
+  const [selectedWebsiteId, setSelectedWebsiteId] = useState<string>('');
 
   // Active theme selection state
   const [activeThemeId, setActiveThemeId] = useState<string>(
@@ -110,43 +105,9 @@ export default function App() {
   // Categories user asked to be notified about
   const [notifiedCategoryIds, setNotifiedCategoryIds] = useState<string[]>([]);
 
-  // User profile state (prefers live Telegram Mini App user photo/details when available)
-  const [userProfile] = useState<TelegramUserProfile>(() => {
-    const tgUser = (
-      window as Window & {
-        Telegram?: {
-          WebApp?: {
-            initDataUnsafe?: {
-              user?: {
-                id?: number;
-                first_name?: string;
-                last_name?: string;
-                username?: string;
-                photo_url?: string;
-              };
-            };
-          };
-        };
-      }
-    ).Telegram?.WebApp?.initDataUnsafe?.user;
-
-    if (!tgUser) return INITIAL_USER_PROFILE;
-
-    const fullName = [tgUser.first_name, tgUser.last_name]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-
-    return {
-      ...INITIAL_USER_PROFILE,
-      displayName: fullName || INITIAL_USER_PROFILE.displayName,
-      username: tgUser.username
-        ? `@${tgUser.username}`
-        : INITIAL_USER_PROFILE.username,
-      telegramId: tgUser.id ? String(tgUser.id) : INITIAL_USER_PROFILE.telegramId,
-      photoUrl: tgUser.photo_url || INITIAL_USER_PROFILE.photoUrl,
-    };
-  });
+  // Verified user profile from backend
+  const [userProfile, setUserProfile] =
+    useState<TelegramUserProfile>(INITIAL_USER_PROFILE);
   const [isLoggedOut, setIsLoggedOut] = useState(false);
 
   // Modals state
@@ -169,35 +130,172 @@ export default function App() {
     }, 3200);
   }, []);
 
-  // Sync live global pricing from Express backend on mount
-  useEffect(() => {
-    let mounted = true;
-    fetch('/api/admin/pricing')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ok?: boolean; pricing?: Record<string, number> } | null) => {
-        if (!mounted || !data?.ok || !data.pricing) return;
-        const pricingMap = data.pricing;
-        setCategories((prev) =>
-          prev.map((cat) =>
-            typeof pricingMap[cat.id] === 'number'
-              ? { ...cat, monthlyPrice: pricingMap[cat.id] }
-              : cat
-          )
-        );
-      })
-      .catch(() => {
-        // Keep default catalog prices if backend is unreachable
-      });
-    return () => {
-      mounted = false;
-    };
+  const applyPricingMap = useCallback((pricingMap?: Record<string, number>) => {
+    if (!pricingMap) return;
+    setCategories((prev) =>
+      prev.map((cat) =>
+        typeof pricingMap[cat.id] === 'number'
+          ? { ...cat, monthlyPrice: pricingMap[cat.id] }
+          : cat
+      )
+    );
   }, []);
 
-  // Switch primary tab and exit theme selection sub-view
+  const fetchAdminOverview = useCallback(
+    async (token: string) => {
+      if (!token) return;
+      setIsAdminDataLoading(true);
+      setAdminDataError(null);
+      try {
+        const res = await fetch('/api/admin/overview', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          users?: ManagedUser[];
+          websites?: PurchasedWebsite[];
+          broadcasts?: BroadcastRecord[];
+          pricing?: Record<string, number>;
+          error?: string;
+        };
+
+        if (!res.ok || !data.ok) {
+          setAdminDataError(data.error || 'Could not load admin overview.');
+          return;
+        }
+
+        setManagedUsers(data.users || []);
+        setAdminWebsites(data.websites || []);
+        setBroadcastHistory(data.broadcasts || []);
+        applyPricingMap(data.pricing);
+      } catch {
+        setAdminDataError('Network error while loading admin data.');
+      } finally {
+        setIsAdminDataLoading(false);
+      }
+    },
+    [applyPricingMap]
+  );
+
+  const fetchUserOverview = useCallback(
+    async (token: string) => {
+      if (!token) return;
+      try {
+        const res = await fetch('/api/me/overview', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          profile?: TelegramUserProfile;
+          websites?: PurchasedWebsite[];
+          stats?: UserWebStats;
+          notifiedCategoryIds?: string[];
+          pricing?: Record<string, number>;
+        };
+        if (!res.ok || !data.ok) return;
+        if (data.profile) setUserProfile(data.profile);
+        if (data.websites) setWebsites(data.websites);
+        if (data.stats) setUserStats(data.stats);
+        if (data.notifiedCategoryIds) {
+          setNotifiedCategoryIds(data.notifiedCategoryIds);
+        }
+        applyPricingMap(data.pricing);
+      } catch {
+        // Keep current state on transient failure
+      }
+    },
+    [applyPricingMap]
+  );
+
+  const bootstrapSession = useCallback(async () => {
+    setAuthState('loading');
+    setAuthMessage('');
+
+    const tgWebApp = (window as TelegramWebAppWindow).Telegram?.WebApp;
+    try {
+      tgWebApp?.ready?.();
+      tgWebApp?.expand?.();
+    } catch {
+      // Ignore outside Telegram
+    }
+
+    const initData = tgWebApp?.initData || '';
+
+    try {
+      const res = await fetch('/api/auth/telegram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        requiresTelegram?: boolean;
+        blocked?: boolean;
+        token?: string;
+        profile?: TelegramUserProfile;
+        pricing?: Record<string, number>;
+        websites?: PurchasedWebsite[];
+        stats?: UserWebStats;
+        notifiedCategoryIds?: string[];
+        error?: string;
+      };
+
+      if (res.status === 403 && data.blocked) {
+        setAuthState('blocked');
+        setAuthMessage(
+          data.error || 'Your account has been suspended by the administrator.'
+        );
+        return;
+      }
+
+      if (!res.ok || !data.ok || !data.token || !data.profile) {
+        setAuthState(data.requiresTelegram ? 'requires-telegram' : 'error');
+        setAuthMessage(
+          data.error || 'Open this Mini App inside Telegram to continue.'
+        );
+        return;
+      }
+
+      setAuthToken(data.token);
+      setUserProfile(data.profile);
+      setWebsites(data.websites || []);
+      setUserStats(data.stats || EMPTY_USER_STATS);
+      setNotifiedCategoryIds(data.notifiedCategoryIds || []);
+      applyPricingMap(data.pricing);
+
+      if (data.websites && data.websites[0]) {
+        setSelectedWebsiteId(data.websites[0].id);
+        setActiveThemeId(data.websites[0].appliedThemeId);
+      }
+
+      setAuthState('ready');
+
+      if (data.profile.role === 'admin') {
+        await fetchAdminOverview(data.token);
+      }
+    } catch {
+      setAuthState('error');
+      setAuthMessage('Could not connect to AeroX server. Please retry.');
+    }
+  }, [applyPricingMap, fetchAdminOverview]);
+
+  useEffect(() => {
+    void bootstrapSession();
+  }, [bootstrapSession]);
+
+  // Switch primary tab and refresh live stats/admin data
   const handleSelectTab = (tab: TabType) => {
     setActiveCategoryForThemes(null);
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (!authToken) return;
+    if (isAdminMode && (tab === 'home' || tab === 'my-webs' || tab === 'stats')) {
+      void fetchAdminOverview(authToken);
+    } else if (!isAdminMode && (tab === 'my-webs' || tab === 'stats')) {
+      void fetchUserOverview(authToken);
+    }
   };
 
   // Open a category from Home / Admin Dashboard
@@ -222,135 +320,149 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Apply Theme handler
-  const handleApplyTheme = (websiteId: string | null, theme: WebTheme) => {
+  // Apply Theme handler (persists to SQLite via backend API)
+  const handleApplyTheme = async (websiteId: string | null, theme: WebTheme) => {
     setActiveThemeId(theme.id);
-    if (websiteId) {
-      if (isAdminMode) {
-        const targetSite = adminWebsites.find((w) => w.id === websiteId);
-        setAdminWebsites((prev) =>
-          prev.map((site) =>
-            site.id === websiteId ? { ...site, appliedThemeId: theme.id } : site
-          )
-        );
-        if (targetSite) {
-          triggerToast(
-            `Applied "${theme.name}"`,
-            `${targetSite.name} (${targetSite.uniqueCode}) updated`
-          );
-          return;
-        }
-      } else {
-        const targetSite = websites.find((w) => w.id === websiteId);
-        setWebsites((prev) =>
-          prev.map((site) =>
-            site.id === websiteId ? { ...site, appliedThemeId: theme.id } : site
-          )
-        );
-        if (targetSite) {
-          triggerToast(
-            `Applied "${theme.name}"`,
-            `${targetSite.name} (${targetSite.uniqueCode}) updated`
-          );
-          return;
-        }
-      }
+    if (!websiteId || !authToken) {
+      triggerToast(`Selected "${theme.name}"`, 'Deploy or activate a website to apply');
+      return;
     }
-    triggerToast(`Applied "${theme.name}"`, 'Theme updated');
+
+    try {
+      const res = await fetch(`/api/websites/${encodeURIComponent(websiteId)}/theme`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ themeId: theme.id }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        website?: PurchasedWebsite;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok || !data.website) {
+        triggerToast('Theme Update Failed', data.error || 'Could not update theme');
+        return;
+      }
+
+      const updatedSite = data.website;
+      setAdminWebsites((prev) =>
+        prev.map((site) => (site.id === websiteId ? updatedSite : site))
+      );
+      setWebsites((prev) =>
+        prev.map((site) => (site.id === websiteId ? updatedSite : site))
+      );
+
+      triggerToast(
+        `Applied "${theme.name}"`,
+        `${updatedSite.name} (${updatedSite.uniqueCode}) is now live`
+      );
+    } catch {
+      triggerToast('Theme Update Failed', 'Server connection error');
+    }
   };
 
-  // Admin: Block / Unblock user (instantly suspends or restores all user websites)
-  const handleToggleBlockUser = (userId: string) => {
-    const targetUser = managedUsers.find((u) => u.id === userId);
-    if (!targetUser) return;
+  // Admin: Block / Unblock user (persists to SQLite)
+  const handleToggleBlockUser = async (userId: string) => {
+    if (!authToken) return;
+    const res = await fetch(
+      `/api/admin/users/${encodeURIComponent(userId)}/toggle-block`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }
+    );
 
-    const nextStatus: ManagedUser['status'] =
-      targetUser.status === 'Blocked' ? 'Active' : 'Blocked';
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      user?: ManagedUser;
+      affectedSitesCount?: number;
+      websites?: PurchasedWebsite[];
+      error?: string;
+    };
 
+    if (!res.ok || !data.ok || !data.user) {
+      throw new Error(data.error || 'Failed to update user status.');
+    }
+
+    const updatedUser = data.user;
     setManagedUsers((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u))
+      prev.map((u) => (u.id === userId ? updatedUser : u))
     );
+    if (data.websites) {
+      setAdminWebsites(data.websites);
+    }
 
-    const affectedSitesCount = adminWebsites.filter(
-      (site) => site.ownerId === userId
-    ).length;
-
-    setAdminWebsites((prev) =>
-      prev.map((site) => {
-        if (site.ownerId !== userId) return site;
-        return {
-          ...site,
-          status: nextStatus === 'Blocked' ? 'Suspended' : 'Active',
-        };
-      })
-    );
-
+    const count = data.affectedSitesCount ?? 0;
     triggerToast(
-      nextStatus === 'Blocked'
-        ? `Blocked ${targetUser.username}`
-        : `Unblocked ${targetUser.username}`,
-      nextStatus === 'Blocked'
-        ? `${affectedSitesCount} live website${affectedSitesCount === 1 ? '' : 's'} instantly paused`
-        : `${affectedSitesCount} website${affectedSitesCount === 1 ? '' : 's'} restored to active`
+      updatedUser.status === 'Blocked'
+        ? `Blocked ${updatedUser.username}`
+        : `Unblocked ${updatedUser.username}`,
+      updatedUser.status === 'Blocked'
+        ? `${count} live website${count === 1 ? '' : 's'} instantly paused`
+        : `${count} website${count === 1 ? '' : 's'} restored to active`
     );
   };
 
-  // Admin: Extend / Renew user subscription after manual UPI screenshot check
-  const handleExtendSubscription = (
+  // Admin: Extend / Renew user subscription (persists to SQLite)
+  const handleExtendSubscription = async (
     userId: string,
     days: number,
     categoryId?: string
   ) => {
-    const targetUser = managedUsers.find((u) => u.id === userId);
-    if (!targetUser) return;
+    if (!authToken) return;
+    const res = await fetch(
+      `/api/admin/users/${encodeURIComponent(userId)}/extend`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ days, categoryId }),
+      }
+    );
 
-    const newExpiry = computeExtendedExpiry(targetUser.expiresAt, days);
-    const chosenCat = categories.find((c) => c.id === categoryId);
-    const durationLabel = days === 365 ? '1 Year' : `${days} Days`;
-    const planLabel = chosenCat
-      ? `${chosenCat.name.replace(' Webs', '')} · ${durationLabel}`
-      : `${targetUser.activePlan.split('·')[0].trim()} · ${durationLabel}`;
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      user?: ManagedUser;
+      websites?: PurchasedWebsite[];
+      error?: string;
+    };
 
+    if (!res.ok || !data.ok || !data.user) {
+      throw new Error(data.error || 'Failed to extend subscription.');
+    }
+
+    const updatedUser = data.user;
     setManagedUsers((prev) =>
-      prev.map((u) => {
-        if (u.id !== userId) return u;
-        const updatedCats =
-          categoryId && !u.allowedCategoryIds.includes(categoryId)
-            ? [...u.allowedCategoryIds, categoryId]
-            : u.allowedCategoryIds;
-        return {
-          ...u,
-          status: 'Active',
-          expiresAt: newExpiry,
-          activePlan: planLabel,
-          allowedCategoryIds: updatedCats,
-        };
-      })
+      prev.map((u) => (u.id === userId ? updatedUser : u))
     );
+    if (data.websites) {
+      setAdminWebsites(data.websites);
+    }
 
-    setAdminWebsites((prev) =>
-      prev.map((site) => {
-        if (site.ownerId !== userId) return site;
-        return {
-          ...site,
-          status: 'Active',
-          expiresAt: newExpiry,
-        };
-      })
-    );
-
+    const durationLabel = days === 365 ? '1 Year' : `${days} Days`;
     triggerToast(
-      `Extended ${targetUser.username} (+${durationLabel})`,
-      `Valid until ${newExpiry} · Active plan updated`
+      `Extended ${updatedUser.username} (+${durationLabel})`,
+      `Valid until ${updatedUser.expiresAt}`
     );
   };
 
-  // Admin: Update Global Category Pricing (synced to Express backend)
+  // Admin: Update Global Category Pricing (persisted in SQLite)
   const handleSavePricing = async (pricingMap: Record<string, number>) => {
+    if (!authToken) return;
     try {
       const response = await fetch('/api/admin/pricing', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
         body: JSON.stringify({ pricing: pricingMap }),
       });
 
@@ -360,66 +472,41 @@ export default function App() {
         error?: string;
       };
 
-      const appliedMap = data.pricing || pricingMap;
-
-      setCategories((prev) =>
-        prev.map((cat) =>
-          typeof appliedMap[cat.id] === 'number'
-            ? { ...cat, monthlyPrice: appliedMap[cat.id] }
-            : cat
-        )
-      );
-
       if (response.ok && data.ok) {
+        applyPricingMap(data.pricing || pricingMap);
         triggerToast(
           'Global Pricing Updated',
-          'New category rates are now active across AeroX Webs'
+          'New category rates are saved and live across AeroX Webs'
         );
       } else {
-        triggerToast(
-          'Pricing Updated Locally',
-          data.error || 'Could not sync with server'
-        );
+        triggerToast('Pricing Update Failed', data.error || 'Could not save pricing');
       }
     } catch {
-      setCategories((prev) =>
-        prev.map((cat) =>
-          typeof pricingMap[cat.id] === 'number'
-            ? { ...cat, monthlyPrice: pricingMap[cat.id] }
-            : cat
-        )
-      );
-      triggerToast('Pricing Saved', 'Updated rates applied in panel');
+      triggerToast('Pricing Update Failed', 'Check server connection and try again');
     }
   };
 
-  // Admin: Send Telegram Bot Broadcast to all or active users
+  // Admin: Send Telegram Bot Broadcast to registered users in SQLite
   const handleSendBroadcast = async (
     message: string,
     audience: 'all' | 'active'
   ): Promise<boolean> => {
-    const recipients =
-      audience === 'active'
-        ? managedUsers.filter((u) => u.status === 'Active')
-        : managedUsers;
-
-    const chatIds = recipients.map((u) => u.telegramId);
-
+    if (!authToken) return false;
     try {
       const response = await fetch('/api/admin/broadcast', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message,
-          audience,
-          recipientIds: chatIds,
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ message, audience }),
       });
 
       const data = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
         deliveryMode?: 'telegram' | 'queued';
         deliveredCount?: number;
+        record?: BroadcastRecord;
         notice?: string;
         error?: string;
       };
@@ -432,28 +519,18 @@ export default function App() {
         return false;
       }
 
-      const mode: 'telegram' | 'queued' =
-        data.deliveryMode === 'telegram' ? 'telegram' : 'queued';
+      if (data.record) {
+        setBroadcastHistory((prev) => [data.record!, ...prev]);
+      }
 
-      const record: BroadcastRecord = {
-        id: `bc-${Date.now()}`,
-        message,
-        sentAt: new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        recipientCount: data.deliveredCount ?? recipients.length,
-        audience,
-        deliveryMode: mode,
-      };
-
-      setBroadcastHistory((prev) => [record, ...prev]);
+      const mode = data.deliveryMode === 'telegram' ? 'telegram' : 'queued';
+      const count = data.deliveredCount ?? 0;
 
       triggerToast(
         mode === 'telegram'
-          ? `Broadcast Sent (${data.deliveredCount ?? recipients.length} users)`
-          : `Broadcast Queued (${recipients.length} users)`,
-        data.notice || 'Announcement logged for Telegram bot delivery'
+          ? `Broadcast Sent (${count} users)`
+          : `Broadcast Queued (${count} users)`,
+        data.notice || 'Delivered through Telegram Bot API'
       );
       return true;
     } catch {
@@ -465,71 +542,91 @@ export default function App() {
     }
   };
 
-  // Toggle "Notify Me" on Coming Soon categories
-  const handleToggleNotify = (categoryId: string, categoryName: string) => {
-    setNotifiedCategoryIds((prev) => {
-      const exists = prev.includes(categoryId);
-      if (exists) {
-        triggerToast(`Removed notification for ${categoryName}`);
-        return prev.filter((id) => id !== categoryId);
-      } else {
-        triggerToast(
-          `Subscribed to ${categoryName}`,
-          'We will message your Telegram account on launch'
-        );
-        return [...prev, categoryId];
+  // Toggle "Notify Me" on Coming Soon categories (persisted in SQLite)
+  const handleToggleNotify = async (categoryId: string, categoryName: string) => {
+    if (!authToken) return;
+    try {
+      const res = await fetch('/api/me/notify-category', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ categoryId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        subscribed?: boolean;
+        notifiedCategoryIds?: string[];
+      };
+      if (res.ok && data.ok) {
+        setNotifiedCategoryIds(data.notifiedCategoryIds || []);
+        if (data.subscribed) {
+          triggerToast(
+            `Subscribed to ${categoryName}`,
+            'We will message your Telegram account on launch'
+          );
+        } else {
+          triggerToast(`Removed notification for ${categoryName}`);
+        }
       }
-    });
+    } catch {
+      triggerToast('Could not update notification');
+    }
   };
 
-  // Create / Deploy a new website
-  const handleCreateWebsite = (
+  // Admin: Deploy a new live website in SQLite
+  const handleCreateWebsite = async (
     name: string,
     domainPrefix: string,
     themeId: string,
     categoryId: string,
     ownerId?: string
   ) => {
-    const category =
-      categories.find((c) => c.id === categoryId) || categories[0];
-    const prefixCode = CATEGORY_CODE_PREFIX[category.id] || 'AX';
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    const assignedUser = ownerId
-      ? managedUsers.find((u) => u.id === ownerId)
-      : undefined;
+    if (!authToken) return;
+    try {
+      const res = await fetch('/api/admin/websites', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          name,
+          domainPrefix,
+          themeId,
+          categoryId,
+          ownerId,
+        }),
+      });
 
-    const today = formatTodayDate();
-    const defaultExpiry = computeExtendedExpiry(today, 30);
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        website?: PurchasedWebsite;
+        error?: string;
+      };
 
-    const newSite: PurchasedWebsite = {
-      id: `web-${Date.now()}`,
-      uniqueCode: `AX-${prefixCode}-${randomNum}`,
-      name,
-      categoryId: category.id,
-      categoryName: category.name,
-      domain: `aerox.gg/u/${domainPrefix}`,
-      status: 'Active',
-      appliedThemeId: themeId,
-      createdAt: today,
-      expiresAt: assignedUser?.expiresAt || defaultExpiry,
-      ownerId: assignedUser?.id,
-      ownerName: assignedUser?.displayName || userProfile.displayName,
-      ownerUsername: assignedUser?.username || userProfile.username,
-    };
+      if (!res.ok || !data.ok || !data.website) {
+        triggerToast('Deploy Failed', data.error || 'Could not deploy website');
+        return;
+      }
 
-    if (isAdminMode) {
+      const newSite = data.website;
       setAdminWebsites((prev) => [newSite, ...prev]);
-    } else {
-      setWebsites((prev) => [newSite, ...prev]);
-    }
+      if (newSite.ownerId === `usr-${userProfile.telegramId}`) {
+        setWebsites((prev) => [newSite, ...prev]);
+      }
 
-    setSelectedWebsiteId(newSite.id);
-    setActiveCategoryForThemes(null);
-    setActiveTab('my-webs');
-    triggerToast(
-      `Deployed ${newSite.name}`,
-      `${newSite.uniqueCode} · ${newSite.categoryName} is now live`
-    );
+      setSelectedWebsiteId(newSite.id);
+      setActiveCategoryForThemes(null);
+      setActiveTab('my-webs');
+      triggerToast(
+        `Deployed ${newSite.name}`,
+        `${newSite.uniqueCode} · Live at ${newSite.domain}`
+      );
+    } catch {
+      triggerToast('Deploy Failed', 'Server connection error');
+    }
   };
 
   const getThemeNameById = (themeId: string) => {
@@ -537,6 +634,58 @@ export default function App() {
       ALL_THEMES.find((t) => t.id === themeId)?.name || 'Obsidian Phantom'
     );
   };
+
+  // Loading / Telegram Required / Blocked gates
+  if (authState === 'loading') {
+    return (
+      <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 rounded-full border-2 border-[#292929] border-t-[#FFFFFF] animate-spin mx-auto" />
+          <p className="text-xs font-mono text-[#A3A3A3]">
+            Verifying Telegram Session...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState !== 'ready') {
+    return (
+      <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-[#111111] border border-[#292929] rounded-2xl p-7 text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-[#000000] border border-[#292929] flex items-center justify-center mx-auto">
+            {authState === 'blocked' ? (
+              <ShieldAlert className="w-6 h-6 text-red-400" />
+            ) : (
+              <Send className="w-6 h-6 text-[#FFFFFF]" />
+            )}
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display text-xl font-bold text-[#FFFFFF]">
+              {authState === 'blocked'
+                ? 'Account Suspended'
+                : authState === 'requires-telegram'
+                  ? 'Open Inside Telegram'
+                  : 'Connection Error'}
+            </h1>
+            <p className="text-sm text-[#A3A3A3] leading-relaxed">
+              {authMessage}
+            </p>
+          </div>
+          {authState !== 'blocked' && (
+            <button
+              type="button"
+              onClick={() => void bootstrapSession()}
+              className="w-full min-h-[44px] py-2.5 px-5 rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E5E5E5] font-semibold text-xs inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry Verification</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const activeWebsitePool = isAdminMode ? adminWebsites : websites;
   const activeWebsiteForPreview =
@@ -616,13 +765,16 @@ export default function App() {
                   users={managedUsers}
                   websites={adminWebsites}
                   categories={categories}
+                  isLoading={isAdminDataLoading}
+                  error={adminDataError}
+                  onRetry={() => void fetchAdminOverview(authToken)}
                   onToggleBlockUser={handleToggleBlockUser}
                   onExtendSubscription={handleExtendSubscription}
                 />
               ) : (
                 <StatsView
                   websites={websites}
-                  userStats={USER_WEB_STATS}
+                  userStats={userStats}
                   onOpenWebsitePreview={(site) => setOpenLinkWebsite(site)}
                   onExploreWebs={() => handleSelectTab('home')}
                 />
@@ -632,6 +784,7 @@ export default function App() {
               (isAdminMode ? (
                 <AdminProfileView
                   profile={userProfile}
+                  authToken={authToken}
                   categories={categories}
                   users={managedUsers}
                   broadcastHistory={broadcastHistory}
@@ -640,6 +793,7 @@ export default function App() {
                   onSwitchToUserPreview={() => {
                     setPreviewAsUser(true);
                     setActiveTab('home');
+                    void fetchUserOverview(authToken);
                     triggerToast(
                       'User View Preview',
                       'Open Profile tab anytime to return to Admin Panel'
@@ -651,10 +805,7 @@ export default function App() {
                   }}
                   onReconnect={() => {
                     setIsLoggedOut(false);
-                    triggerToast(
-                      'Admin Connected',
-                      `Signed in as ${userProfile.username}`
-                    );
+                    void bootstrapSession();
                   }}
                   isLoggedOut={isLoggedOut}
                 />
@@ -666,6 +817,7 @@ export default function App() {
                       ? () => {
                           setPreviewAsUser(false);
                           setActiveTab('home');
+                          void fetchAdminOverview(authToken);
                           triggerToast('Returned to Admin Panel');
                         }
                       : undefined
@@ -674,7 +826,10 @@ export default function App() {
                     try {
                       const response = await fetch('/api/subscription-request', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${authToken}`,
+                        },
                         body: JSON.stringify({
                           planId: plan.id,
                           displayName: userProfile.displayName,
@@ -691,13 +846,13 @@ export default function App() {
                       if (response.ok && data.ok) {
                         triggerToast(
                           `${plan.duration} Plan Request Sent`,
-                          'Delivered directly to your Telegram Bot'
+                          'Delivered directly to Admin on Telegram'
                         );
                       } else {
                         triggerToast(
                           `${plan.duration} Plan Selected (${plan.price})`,
                           data.error ||
-                            'Configure Telegram bot secrets to send directly'
+                            'Configure BOT_TOKEN and ADMIN_ID in Railway Variables'
                         );
                       }
                     } catch {
@@ -713,10 +868,7 @@ export default function App() {
                   }}
                   onReconnect={() => {
                     setIsLoggedOut(false);
-                    triggerToast(
-                      'Telegram Connected',
-                      `Signed in as ${userProfile.username}`
-                    );
+                    void bootstrapSession();
                   }}
                   isLoggedOut={isLoggedOut}
                 />
@@ -771,7 +923,7 @@ export default function App() {
         onClose={() => setPreviewTheme(null)}
         onApply={(theme) => {
           if (activeWebsiteForPreview) {
-            handleApplyTheme(activeWebsiteForPreview.id, theme);
+            void handleApplyTheme(activeWebsiteForPreview.id, theme);
           }
         }}
       />

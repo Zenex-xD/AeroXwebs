@@ -29,8 +29,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   const primaryWebsite = websites[0] || null;
   const fullWebLink = primaryWebsite
-    ? `https://${primaryWebsite.domain}`
-    : userStats.webLink;
+    ? /^https?:\/\//i.test(primaryWebsite.domain)
+      ? primaryWebsite.domain
+      : `${window.location.protocol}//${primaryWebsite.domain}`
+    : userStats.webLink || `${window.location.origin}/u/your-web`;
   const displayDomain = fullWebLink.replace(/^https?:\/\//, '');
   const uniqueCode = primaryWebsite?.uniqueCode || userStats.uniqueCode;
 
