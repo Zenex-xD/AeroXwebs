@@ -765,14 +765,23 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    const publicUrl = resolvePublicAppUrl() || '(not set)';
     console.log(
-      `AeroX Webs server listening on http://0.0.0.0:${PORT} (mode=${isProdMode ? 'production' : 'dev'}, bot=${Boolean(getBotToken())}, admins=${getAdminIds().length})`
+      `AeroX Webs server listening on http://0.0.0.0:${PORT} (mode=${isProdMode ? 'production' : 'dev'}, appUrl=${publicUrl}, bot=${Boolean(getBotToken())}, admins=${getAdminIds().length})`
     );
     void initTelegramBotIntegration().catch((err) => {
       console.error('Telegram bot init warning:', err);
     });
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down cleanly...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 process.on('unhandledRejection', (reason) => {

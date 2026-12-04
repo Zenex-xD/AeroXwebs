@@ -1,18 +1,29 @@
 import { getBotToken, getWebhookSecretToken, isTelegramAdmin } from './auth.ts';
 import {
   getCategoryPricing,
+  getSavedCustomEmojis,
   getUserByTelegramId,
   listAllUsers,
   listAllWebsites,
   listWebsitesForTelegramId,
+  setSavedCustomEmojis,
   upsertTelegramUser,
+  type SavedCustomEmoji,
 } from './db.ts';
+
+interface TelegramMessageEntity {
+  type?: string;
+  offset?: number;
+  length?: number;
+  custom_emoji_id?: string;
+}
 
 export interface TelegramUpdate {
   update_id?: number;
   message?: {
     message_id?: number;
     text?: string;
+    entities?: TelegramMessageEntity[];
     chat?: {
       id?: number | string;
       type?: string;
@@ -43,8 +54,8 @@ export interface TelegramUpdate {
   };
 }
 
-// Official Telegram animated custom emoji IDs with crisp native emoji fallbacks
-const PREMIUM_EMOJI = {
+// Default Telegram custom emoji tags with clean native emoji fallbacks
+const DEFAULT_PREMIUM_EMOJI: Record<string, SavedCustomEmoji> = {
   sparkle: { id: '5472055112702629499', fallback: '✨' },
   bolt: { id: '5456140674028019486', fallback: '⚡' },
   crown: { id: '5210952531676504517', fallback: '👑' },
@@ -55,15 +66,70 @@ const PREMIUM_EMOJI = {
   gem: { id: '5427168083074628963', fallback: '💎' },
   fire: { id: '5424972470023104089', fallback: '🔥' },
   shield: { id: '5429651785390968074', fallback: '🛡️' },
-} as const;
+};
 
-function pe(key: keyof typeof PREMIUM_EMOJI): string {
-  const item = PREMIUM_EMOJI[key];
-  return `<tg-emoji emoji-id="${item.id}">${item.fallback}</tg-emoji>`;
+const SLOT_ORDER = [
+  'crown',
+  'sparkle',
+  'bolt',
+  'fire',
+  'gem',
+  'chart',
+  'rocket',
+  'check',
+  'globe',
+  'shield',
+] as const;
+
+function getEmojiPalette(): Record<string, SavedCustomEmoji> {
+  const saved = getSavedCustomEmojis();
+  const palette: Record<string, SavedCustomEmoji> = { ...DEFAULT_PREMIUM_EMOJI };
+  if (saved.length > 0) {
+    SLOT_ORDER.forEach((slot, idx) => {
+      const custom = saved[idx % saved.length];
+      if (custom?.id) {
+        palette[slot] = custom;
+      }
+    });
+  }
+  return palette;
+}
+
+function pe(
+  palette: Record<string, SavedCustomEmoji>,
+  key: keyof typeof DEFAULT_PREMIUM_EMOJI
+): string {
+  const item = palette[key] || DEFAULT_PREMIUM_EMOJI[key];
+  const safeFallback = escapeTelegramHtml(item.fallback || '✨');
+  if (!/^\d+$/.test(item.id)) {
+    return safeFallback;
+  }
+  return `<tg-emoji emoji-id="${item.id}">${safeFallback}</tg-emoji>`;
 }
 
 function stripCustomEmojiTags(html: string): string {
   return html.replace(/<tg-emoji\b[^>]*>([\s\S]*?)<\/tg-emoji>/gi, '$1');
+}
+
+function stripButtonCustomEmojis(
+  replyMarkup?: Record<string, unknown>
+): Record<string, unknown> | undefined {
+  if (!replyMarkup || !Array.isArray(replyMarkup.inline_keyboard)) {
+    return replyMarkup;
+  }
+  return {
+    ...replyMarkup,
+    inline_keyboard: replyMarkup.inline_keyboard.map((row) =>
+      Array.isArray(row)
+        ? row.map((btn) => {
+            if (!btn || typeof btn !== 'object') return btn;
+            const copy = { ...(btn as Record<string, unknown>) };
+            delete copy.icon_custom_emoji_id;
+            return copy;
+          })
+        : row
+    ),
+  };
 }
 
 export function escapeTelegramHtml(value: string): string {
@@ -95,7 +161,11 @@ export async function sendTelegramMessage(
   const botToken = getBotToken();
   if (!botToken || !chatId) return false;
 
-  const sendOnce = async (messageText: string, parseMode?: 'HTML') => {
+  const sendOnce = async (
+    messageText: string,
+    markup?: Record<string, unknown>,
+    parseMode?: 'HTML'
+  ) => {
     const payload: Record<string, unknown> = {
       chat_id: chatId,
       text: messageText,
@@ -104,8 +174,8 @@ export async function sendTelegramMessage(
     if (parseMode) {
       payload.parse_mode = parseMode;
     }
-    if (replyMarkup) {
-      payload.reply_markup = replyMarkup;
+    if (markup) {
+      payload.reply_markup = markup;
     }
 
     return fetch(
@@ -119,17 +189,22 @@ export async function sendTelegramMessage(
   };
 
   try {
-    const res = await sendOnce(text, options?.parseMode);
+    const res = await sendOnce(text, replyMarkup, options?.parseMode);
     if (res.ok) return true;
 
-    // If bot doesn't have Fragment custom-emoji entitlement, automatically retry with native emojis while keeping full HTML styling
-    if (options?.parseMode === 'HTML' && text.includes('<tg-emoji')) {
-      const fallbackHtml = stripCustomEmojiTags(text);
-      const retryRes = await sendOnce(fallbackHtml, 'HTML');
-      if (retryRes.ok) return true;
-    }
+    const errBody = await res.text().catch(() => '');
+    console.warn('[tg] sendMessage initial attempt rejected:', errBody.slice(0, 200));
 
-    return false;
+    // Retry cleanly without custom emoji tags / button icon_custom_emoji_id while preserving full HTML formatting
+    const fallbackHtml =
+      options?.parseMode === 'HTML' ? stripCustomEmojiTags(text) : text;
+    const fallbackMarkup = stripButtonCustomEmojis(replyMarkup);
+    const retryRes = await sendOnce(
+      fallbackHtml,
+      fallbackMarkup,
+      options?.parseMode
+    );
+    return retryRes.ok;
   } catch {
     return false;
   }
@@ -168,51 +243,82 @@ function buildStartMessage(params: {
 }): string {
   const safeName = escapeTelegramHtml(params.displayName);
   const safeId = escapeTelegramHtml(params.telegramId);
+  const p = getEmojiPalette();
 
   if (params.isAdmin) {
     return [
-      `${pe('crown')} <b>AEROX WEBS · ADMIN PORTAL</b>`,
+      `${pe(p, 'crown')} <b>AEROX WEBS · ADMIN PORTAL</b>`,
       ``,
-      `Welcome back, <b>${safeName}</b> ${pe('sparkle')}`,
+      `Welcome back, <b>${safeName}</b> ${pe(p, 'sparkle')}`,
       ``,
-      `<blockquote>${pe('shield')} <b>Role:</b> Owner / Administrator\n${pe('chart')} <b>Registered Users:</b> <code>${params.totalUsers}</code>\n${pe('globe')} <b>Active Live Sites:</b> <code>${params.activeSites}</code>\n${pe('check')} <b>Admin ID:</b> <code>${safeId}</code></blockquote>`,
+      `<blockquote>${pe(p, 'shield')} <b>Role:</b> Owner / Administrator\n${pe(p, 'chart')} <b>Registered Users:</b> <code>${params.totalUsers}</code>\n${pe(p, 'globe')} <b>Active Live Sites:</b> <code>${params.activeSites}</code>\n${pe(p, 'check')} <b>Admin ID:</b> <code>${safeId}</code></blockquote>`,
       ``,
-      `${pe('bolt')} <i>Deploy client websites, manage subscriptions, update global pricing, and send instant broadcasts right inside the Mini App.</i>`,
+      `${pe(p, 'bolt')} <i>Deploy client websites, manage subscriptions, update global pricing, and send instant broadcasts right inside the Mini App.</i>`,
     ].join('\n');
   }
 
   return [
-    `${pe('bolt')} <b>WELCOME TO AEROX WEBS</b> ${pe('sparkle')}`,
+    `${pe(p, 'bolt')} <b>WELCOME TO AEROX WEBS</b> ${pe(p, 'sparkle')}`,
     ``,
     `Hey <b>${safeName}</b>, your account is now verified &amp; synced!`,
     ``,
-    `<blockquote>${pe('fire')} <b>Free Fire &amp; BGMI</b> Esports Portals\n${pe('gem')} <b>Flipkart &amp; Meesho</b> Storefronts\n${pe('chart')} <b>Real-Time Analytics</b> &amp; Global Rank\n${pe('rocket')} <b>Instant Theme Switching</b> in 1 Tap</blockquote>`,
+    `<blockquote>${pe(p, 'fire')} <b>Free Fire &amp; BGMI</b> Esports Portals\n${pe(p, 'gem')} <b>Flipkart &amp; Meesho</b> Storefronts\n${pe(p, 'chart')} <b>Real-Time Analytics</b> &amp; Global Rank\n${pe(p, 'rocket')} <b>Instant Theme Switching</b> in 1 Tap</blockquote>`,
     ``,
-    `${pe('check')} <b>Account ID:</b> <code>${safeId}</code>`,
-    `${pe('globe')} <b>Active Websites:</b> <code>${params.userWebCount}</code>`,
+    `${pe(p, 'check')} <b>Account ID:</b> <code>${safeId}</code>`,
+    `${pe(p, 'globe')} <b>Active Websites:</b> <code>${params.userWebCount}</code>`,
     ``,
     `<i>Tap the button below to launch your AeroX Mini App control panel.</i>`,
   ].join('\n');
 }
 
 function buildStartKeyboard(appUrl: string, isAdmin: boolean) {
+  const p = getEmojiPalette();
   const rows: Record<string, unknown>[][] = [];
 
   if (appUrl) {
     rows.push([
       {
-        text: isAdmin ? '👑 Open Admin Panel' : '🚀 Launch AeroX Webs',
+        text: isAdmin ? 'Open Admin Panel' : 'Launch AeroX Webs',
+        icon_custom_emoji_id: isAdmin ? p.crown.id : p.rocket.id,
         web_app: { url: appUrl },
       },
     ]);
   }
 
   rows.push([
-    { text: '📊 My Status', callback_data: 'my_status' },
-    { text: '💎 Plans & Pricing', callback_data: 'view_plans' },
+    {
+      text: 'My Status',
+      icon_custom_emoji_id: p.chart.id,
+      callback_data: 'my_status',
+    },
+    {
+      text: 'Plans & Pricing',
+      icon_custom_emoji_id: p.gem.id,
+      callback_data: 'view_plans',
+    },
   ]);
 
   return { inline_keyboard: rows };
+}
+
+function extractCustomEmojisFromMessage(
+  text: string,
+  entities?: TelegramMessageEntity[]
+): SavedCustomEmoji[] {
+  if (!text || !Array.isArray(entities)) return [];
+  const extracted: SavedCustomEmoji[] = [];
+  for (const entity of entities) {
+    if (
+      entity.type === 'custom_emoji' &&
+      typeof entity.custom_emoji_id === 'string' &&
+      typeof entity.offset === 'number' &&
+      typeof entity.length === 'number'
+    ) {
+      const fallback = text.slice(entity.offset, entity.offset + entity.length).trim() || '✨';
+      extracted.push({ id: entity.custom_emoji_id, fallback });
+    }
+  }
+  return extracted;
 }
 
 export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void> {
@@ -231,6 +337,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
 
     const appUrl = resolvePublicAppUrl();
     const isAdmin = isTelegramAdmin(telegramId);
+    const p = getEmojiPalette();
 
     if (cq.data === 'my_status') {
       const user = getUserByTelegramId(telegramId);
@@ -238,9 +345,9 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
       const totalVisits = sites.reduce((sum, s) => sum + (s.totalVisits || 0), 0);
 
       const statusText = [
-        `${pe('chart')} <b>YOUR AEROX ACCOUNT STATUS</b>`,
+        `${pe(p, 'chart')} <b>YOUR AEROX ACCOUNT STATUS</b>`,
         ``,
-        `<blockquote>${pe('check')} <b>Account:</b> ${escapeTelegramHtml(user?.displayName || from.first_name || 'User')}\n${pe('shield')} <b>Telegram ID:</b> <code>${escapeTelegramHtml(telegramId)}</code>\n${pe('gem')} <b>Plan:</b> ${escapeTelegramHtml(user?.activePlan || 'Free Tier')}\n${pe('globe')} <b>Websites:</b> <code>${sites.length}</code>\n${pe('fire')} <b>Total Visits:</b> <code>${totalVisits.toLocaleString('en-US')}</code></blockquote>`,
+        `<blockquote>${pe(p, 'check')} <b>Account:</b> ${escapeTelegramHtml(user?.displayName || from.first_name || 'User')}\n${pe(p, 'shield')} <b>Telegram ID:</b> <code>${escapeTelegramHtml(telegramId)}</code>\n${pe(p, 'gem')} <b>Plan:</b> ${escapeTelegramHtml(user?.activePlan || 'Free Tier')}\n${pe(p, 'globe')} <b>Websites:</b> <code>${sites.length}</code>\n${pe(p, 'fire')} <b>Total Visits:</b> <code>${totalVisits.toLocaleString('en-US')}</code></blockquote>`,
       ].join('\n');
 
       await sendTelegramMessage(
@@ -255,11 +362,11 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     if (cq.data === 'view_plans') {
       const pricing = getCategoryPricing();
       const plansText = [
-        `${pe('gem')} <b>AEROX WEBS · LIVE PRICING</b>`,
+        `${pe(p, 'gem')} <b>AEROX WEBS · LIVE PRICING</b>`,
         ``,
-        `<blockquote>${pe('fire')} <b>Free Fire Webs:</b> <code>₹${pricing['cat-free-fire']}/mo</code>\n${pe('bolt')} <b>BGMI Webs:</b> <code>₹${pricing['cat-bgmi']}/mo</code>\n${pe('rocket')} <b>Flipkart Webs:</b> <code>₹${pricing['cat-flipkart']}/mo</code>\n${pe('sparkle')} <b>Meesho Webs:</b> <code>₹${pricing['cat-meesho']}/mo</code></blockquote>`,
+        `<blockquote>${pe(p, 'fire')} <b>Free Fire Webs:</b> <code>₹${pricing['cat-free-fire']}/mo</code>\n${pe(p, 'bolt')} <b>BGMI Webs:</b> <code>₹${pricing['cat-bgmi']}/mo</code>\n${pe(p, 'rocket')} <b>Flipkart Webs:</b> <code>₹${pricing['cat-flipkart']}/mo</code>\n${pe(p, 'sparkle')} <b>Meesho Webs:</b> <code>₹${pricing['cat-meesho']}/mo</code></blockquote>`,
         ``,
-        `<i>Open the Mini App -> Profile -> Subscription to request activation!</i>`,
+        `<i>Open the Mini App -&gt; Profile -&gt; Subscription to request activation!</i>`,
       ].join('\n');
 
       await sendTelegramMessage(
@@ -294,9 +401,41 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   });
 
   const text = (msg.text || '').trim();
+  const isAdmin = isTelegramAdmin(telegramId);
+
+  // Admin helper: /setemoji <paste Telegram Premium emojis> captures real custom_emoji_ids!
+  if (isAdmin && text.startsWith('/setemoji')) {
+    const found = extractCustomEmojisFromMessage(text, msg.entities);
+    if (found.length === 0) {
+      await sendTelegramMessage(
+        telegramId,
+        '<b>How to set Telegram Premium Emojis:</b>\n\nSend <code>/setemoji</code> followed by your Telegram Premium emojis (up to 10), e.g.:\n<code>/setemoji 👑 ✨ ⚡ 🔥 💎 📊 🚀 ✅ 🌐 🛡️</code>\n\n<i>Note: Telegram requires a Fragment collectible username or Premium bot upgrade for bots to render custom emojis.</i>',
+        undefined,
+        { parseMode: 'HTML' }
+      );
+      return;
+    }
+
+    const saved = setSavedCustomEmojis(found);
+    const preview = saved
+      .map((e) =>
+        /^\d+$/.test(e.id)
+          ? `<tg-emoji emoji-id="${e.id}">${escapeTelegramHtml(e.fallback)}</tg-emoji>`
+          : escapeTelegramHtml(e.fallback)
+      )
+      .join(' ');
+
+    await sendTelegramMessage(
+      telegramId,
+      `<b>Saved ${saved.length} Premium Emoji(s)!</b>\n\nPreview: ${preview}\n\nNow send /start to see them live.`,
+      undefined,
+      { parseMode: 'HTML' }
+    );
+    return;
+  }
+
   if (text.startsWith('/start') || text.startsWith('/app')) {
     const appUrl = resolvePublicAppUrl();
-    const isAdmin = isTelegramAdmin(telegramId);
     const userWebCount = listWebsitesForTelegramId(telegramId).length;
     const allUsers = isAdmin ? listAllUsers() : [];
     const activeSites = isAdmin
@@ -396,6 +535,9 @@ export async function initTelegramBotIntegration(): Promise<void> {
 
       if (whRes.ok) {
         console.log(`Telegram bot webhook registered for ${appUrl}`);
+      } else {
+        const err = await whRes.text().catch(() => '');
+        console.warn('Telegram setWebhook warning:', err.slice(0, 200));
       }
 
       await fetch(

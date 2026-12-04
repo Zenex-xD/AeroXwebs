@@ -60,6 +60,11 @@ export interface ComputedUserStats {
   trend7Days: DailyVisitPoint[];
 }
 
+export interface SavedCustomEmoji {
+  id: string;
+  fallback: string;
+}
+
 interface StoreSchema {
   users: DbUser[];
   websites: DbWebsite[];
@@ -67,6 +72,7 @@ interface StoreSchema {
   categoryPricing: Record<string, number>;
   broadcasts: DbBroadcast[];
   categoryNotifications: Record<string, string[]>;
+  customEmojis: SavedCustomEmoji[];
 }
 
 const DEFAULT_PRICING: Record<string, number> = {
@@ -84,6 +90,7 @@ function createEmptyStore(): StoreSchema {
     categoryPricing: { ...DEFAULT_PRICING },
     broadcasts: [],
     categoryNotifications: {},
+    customEmojis: [],
   };
 }
 
@@ -132,6 +139,14 @@ function loadStore(): StoreSchema {
         typeof parsed.categoryNotifications === 'object'
           ? parsed.categoryNotifications
           : {},
+      customEmojis: Array.isArray(parsed.customEmojis)
+        ? parsed.customEmojis.filter(
+            (e): e is SavedCustomEmoji =>
+              Boolean(e) &&
+              typeof e.id === 'string' &&
+              typeof e.fallback === 'string'
+          )
+        : [],
     };
   } catch {
     return createEmptyStore();
@@ -562,4 +577,17 @@ export function toggleCategoryNotification(
   store.categoryNotifications[telegramId] = [...list, categoryId];
   persistStore();
   return true;
+}
+
+export function getSavedCustomEmojis(): SavedCustomEmoji[] {
+  return store.customEmojis.map((e) => ({ ...e }));
+}
+
+export function setSavedCustomEmojis(emojis: SavedCustomEmoji[]): SavedCustomEmoji[] {
+  store.customEmojis = emojis.slice(0, 12).map((e) => ({
+    id: String(e.id).trim(),
+    fallback: String(e.fallback).trim() || '✨',
+  }));
+  persistStore();
+  return getSavedCustomEmojis();
 }
