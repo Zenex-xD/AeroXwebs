@@ -20,7 +20,7 @@ import {
   ALL_THEMES,
   EMPTY_USER_STATS,
   INITIAL_USER_PROFILE,
-} from './data/catalog';
+} from './config/catalog';
 import { TopHeader } from './components/TopHeader';
 import { BottomNav } from './components/BottomNav';
 import { HomeView } from './components/HomeView';
